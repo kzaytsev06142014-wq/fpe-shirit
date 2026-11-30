@@ -1,68 +1,35 @@
-name: Build APK
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v5
+- name: Setup Android SDK, NDK, AIDL and Licenses
+  run: |
+    # Создаем структуру папок в кэше Buildozer
+    CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
+    mkdir -p $CACHE_SDK/tools/bin
+    mkdir -p $CACHE_SDK/tools/lib
+    mkdir -p $CACHE_SDK/build-tools/37.0.0
+    mkdir -p $CACHE_SDK/platform-tools
+    mkdir -p $CACHE_SDK/platforms/android-30
+    mkdir -p $CACHE_SDK/licenses
 
-    - name: Set up Python
-      uses: actions/setup-python@v7
-      with:
-        python-version: '3.10'
+    # Скачиваем NDK r25b
+    wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
+    mkdir -p $HOME/.buildozer/android/platform
+    unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
-    - name: Install system dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
+    # Скачиваем command-line tools (sdkmanager) и копируем И bin, И lib
+    wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
+    unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
+    cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
+    cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
 
-    - name: Install Python dependencies
-      run: |
-        pip3 install --user buildozer cython==0.29.33 virtualenv
+    # Скачиваем build-tools и достаем aidl + libc++.so
+    wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
+    unzip -q bt.zip -d /tmp/bt
+    cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/37.0.0/aidl
+    chmod +x $CACHE_SDK/build-tools/37.0.0/aidl
+    cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/37.0.0/
 
-    - name: Setup Android SDK, NDK, AIDL and Licenses
-      run: |
-        # Создаем структуру папок в кэше Buildozer
-        CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
-        mkdir -p $CACHE_SDK/tools/bin
-        mkdir -p $CACHE_SDK/build-tools/37.0.0
-        mkdir -p $CACHE_SDK/platform-tools
-        mkdir -p $CACHE_SDK/platforms/android-30
-        mkdir -p $CACHE_SDK/licenses
+    # Создаем файлы лицензий
+    echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > $CACHE_SDK/licenses/android-sdk-license
+    echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > $CACHE_SDK/licenses/android-sdk-preview-license
 
-        # Скачиваем NDK r25b (тот, что просит python-for-android)
-        wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
-        mkdir -p $HOME/.buildozer/android/platform
-        unzip -q ndk.zip -d $HOME/.buildozer/android/platform
-
-        # Скачиваем command-line tools (sdkmanager)
-        wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
-        unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
-        mv /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
-
-        # Скачиваем build-tools и достаем aidl
-        wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
-        unzip -q bt.zip -d /tmp/bt
-        cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/37.0.0/aidl
-        chmod +x $CACHE_SDK/build-tools/37.0.0/aidl
-
-        # Копируем libc++.so, чтобы aidl не ругался на библиотеки
-        cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/37.0.0/
-
-        # Создаем файлы лицензий (чтобы не спрашивал y/n)
-        echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > $CACHE_SDK/licenses/android-sdk-license
-        echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > $CACHE_SDK/licenses/android-sdk-preview-license
-
-    - name: Build with Buildozer
-      run: |
-        export PATH=$PATH:~/.local/bin
-        export AIDL=$HOME/.buildozer/android/platform/android-sdk/build-tools/37.0.0/aidl
-        export LD_LIBRARY_PATH=$HOME/.buildozer/android/platform/android-sdk/build-tools/37.0.0
-        export GRADLE_OPTS="-Xmx4g"
-        buildozer -v android debug
-
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: FPE-APK
-        path: bin/*.apk
+    # Прописываем CLASSPATH для sdkmanager
+    echo "CLASSPATH=$CACHE_SDK/tools/lib/*" >> $GITHUB_ENV
