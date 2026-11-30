@@ -29,10 +29,12 @@ jobs:
         mkdir -p $CACHE_SDK/platforms
         mkdir -p $CACHE_SDK/licenses
 
-        # 1. Скачиваем NDK r25b
-        wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
+        # 1. Скачиваем NDK r21e (совместим с minapi 24)
+        wget -q https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip -O ndk.zip
         mkdir -p $HOME/.buildozer/android/platform
         unzip -q ndk.zip -d $HOME/.buildozer/android/platform
+        # Переименовываем, чтобы Buildozer нашел (он ждет r25b)
+        mv $HOME/.buildozer/android/platform/android-ndk-r21e $HOME/.buildozer/android/platform/android-ndk-r25b
 
         # 2. Скачиваем command-line tools
         wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
