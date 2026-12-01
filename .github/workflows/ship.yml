@@ -1,27 +1,26 @@
-name: Build APK Final
+name: Ultimate Fallback Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
-    - name: Set up Python 3.10
+    - name: Set up Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.10'
 
-    - name: Install System Dependencies
+    - name: Install ALL system dependencies (fixes libtool, zlib, aidl errors)
       run: |
         sudo apt-get update
         sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev automake pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
-    - name: Install Python Dependencies
+    - name: Install Python dependencies (fixes pip hangs)
       run: |
         pip3 install --user buildozer cython==0.29.36 virtualenv
 
-    - name: Setup NDK r25b and Android SDK
+    - name: Setup NDK r25b and Android SDK (fixes NDK and API 30 errors)
       run: |
         # 1. Скачиваем NDK r25b
         wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
@@ -34,15 +33,17 @@ jobs:
         unzip -q cmdline-tools.zip -d $HOME/.buildozer/android/platform/android-sdk/cmdline-tools
         mv $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest
 
-        # 3. Принимаем лицензии и ставим API 30
+        # 3. Принимаем лицензии (на случай, если слетят)
         export PATH=$PATH:$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin
         yes | sdkmanager --licenses || true
+        
+        # 4. Явно ставим платформу 30
         sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
 
-    - name: Build with Buildozer (Max Memory)
+    - name: Build with Buildozer (Maximum RAM for Gradle)
       run: |
         export PATH=$PATH:~/.local/bin
-        # Даем Gradle 4 гигабайта памяти, чтобы он точно не упал в конце
+        # ВЫДЕЛЯЕМ МАКСИМУМ ПАМЯТИ ДЛЯ GRADLE (чтобы не упал в конце)
         export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
         buildozer -v android debug
 
