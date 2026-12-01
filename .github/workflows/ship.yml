@@ -1,4 +1,4 @@
-name: Build APK
+ name: Build APK
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -11,49 +11,54 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install all system dependencies (libtool, libc, sdk tools)
+    - name: Install system dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libc6:i386 libstdc++6:i386
+        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
     - name: Install Python dependencies
       run: |
         pip3 install --user buildozer cython==0.29.36 virtualenv
 
-    - name: Setup Android SDK, NDK, AIDL, Licenses and API 30
+    - name: Setup Android SDK, NDK, AIDL and API 30 (Manual)
       run: |
         CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
         mkdir -p $CACHE_SDK/tools/bin
         mkdir -p $CACHE_SDK/tools/lib
         mkdir -p $CACHE_SDK/build-tools/37.0.0
-        mkdir -p $CACHE_SDK/platforms
+        mkdir -p $CACHE_SDK/platforms/android-30
         mkdir -p $CACHE_SDK/licenses
 
-        # 1. NDK r25b (минимум, который требует p4a)
+        # 1. NDK r25b
         wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
         mkdir -p $HOME/.buildozer/android/platform
         unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
-        # 2. Command-line tools (sdkmanager)
-        wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
-        unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
-        cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
-        cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
-
-        # 3. Лицензии (до sdkmanager)
-        echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > $CACHE_SDK/licenses/android-sdk-license
-        echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > $CACHE_SDK/licenses/android-sdk-preview-license
-
-        # 4. Build-tools и aidl + libc++.so
+        # 2. Build-tools и aidl + libc++.so
         wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
         unzip -q bt.zip -d /tmp/bt
         cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/37.0.0/aidl
         chmod +x $CACHE_SDK/build-tools/37.0.0/aidl
         cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/37.0.0/
 
-        # 5. Устанавливаем API 30 и platform-tools
-        export CLASSPATH=$CACHE_SDK/tools/lib/*
-        yes | $CACHE_SDK/tools/bin/sdkmanager --sdk_root=$CACHE_SDK "platforms;android-30" "platform-tools"
+        # 3. Платформа Android 30 (android.jar)
+        wget -q https://dl.google.com/android/repository/platform-30_r03.zip -O platform.zip
+        unzip -q platform.zip -d /tmp/platform
+        cp -r /tmp/platform/android-11/* $CACHE_SDK/platforms/android-30/
+
+        # 4. Platform-tools
+        wget -q https://dl.google.com/android/repository/platform-tools-latest-linux.zip -O ptools.zip
+        unzip -q ptools.zip -d $CACHE_SDK/
+
+        # 5. Лицензии (пустые файлы)
+        echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > $CACHE_SDK/licenses/android-sdk-license
+        echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > $CACHE_SDK/licenses/android-sdk-preview-license
+
+        # 6. sdkmanager (только скрипт, без лишних движений)
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
+        unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
+        cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
+        cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
         echo "CLASSPATH=$CACHE_SDK/tools/lib/*" >> $GITHUB_ENV
 
     - name: Build with Buildozer
