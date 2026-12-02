@@ -1,8 +1,11 @@
-name: Ultimate Fallback Build
+name: Ultimate Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
     steps:
     - uses: actions/checkout@v4
 
@@ -11,39 +14,59 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install ALL system dependencies (fixes libtool, zlib, aidl errors)
+    - name: Install system dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev automake pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
+        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
-    - name: Install Python dependencies (fixes pip hangs)
+    - name: Install Python dependencies
       run: |
         pip3 install --user buildozer cython==0.29.36 virtualenv
 
-    - name: Setup NDK r25b and Android SDK (fixes NDK and API 30 errors)
+    - name: Force create buildozer.spec (Single-File Trick)
       run: |
-        # 1. Скачиваем NDK r25b
+        cat > buildozer.spec << 'EOF'
+        [app]
+        title = FPE Companion
+        package.name = fpecompanion
+        package.domain = org.dj
+        source.dir = .
+        source.include_exts = py,png,jpg,kv,atlas
+        version = 1.0.0
+        requirements = python3,kivy
+        orientation = portrait
+        fullscreen = 0
+        android.permissions = RECORD_AUDIO
+        android.api = 30
+        android.minapi = 30
+        android.ndk = 25b
+        android.archs = arm64-v8a
+        android.accept_sdk_license = True
+        android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
+
+        [buildozer]
+        log_level = 2
+        warn_on_root = 0
+        EOF
+
+    - name: Setup Android SDK and NDK
+      run: |
         wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
         mkdir -p $HOME/.buildozer/android/platform
         unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
-        # 2. Скачиваем command-line tools (sdkmanager)
         mkdir -p $HOME/.buildozer/android/platform/android-sdk/cmdline-tools
         wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
         unzip -q cmdline-tools.zip -d $HOME/.buildozer/android/platform/android-sdk/cmdline-tools
         mv $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest
 
-        # 3. Принимаем лицензии (на случай, если слетят)
         export PATH=$PATH:$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin
         yes | sdkmanager --licenses || true
-        
-        # 4. Явно ставим платформу 30
         sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
 
-    - name: Build with Buildozer (Maximum RAM for Gradle)
+    - name: Build with Buildozer
       run: |
         export PATH=$PATH:~/.local/bin
-        # ВЫДЕЛЯЕМ МАКСИМУМ ПАМЯТИ ДЛЯ GRADLE (чтобы не упал в конце)
         export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
         buildozer -v android debug
 
