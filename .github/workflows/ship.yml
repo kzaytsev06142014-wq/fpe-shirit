@@ -1,28 +1,81 @@
-- name: Setup Android SDK and NDK (Fixing sdkmanager path)
-  run: |
-    # 1. Скачиваем NDK
-    wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
-    mkdir -p $HOME/.buildozer/android/platform
-    unzip -q ndk.zip -d $HOME/.buildozer/android/platform
+name: Android KitKat 4.4.4 Linux Nougat ICS
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+    - uses: actions/checkout@v4
 
-    # 2. Создаем папку tools, которую так ждет Buildozer
-    CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
-    mkdir -p $CACHE_SDK/tools/bin
-    mkdir -p $CACHE_SDK/tools/lib
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
 
-    # 3. Скачиваем command-line tools
-    wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
-    unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
+    - name: Install System Dependencies (libtool, zlib, aidl)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
-    # 4. Копируем файлы ТУДА, ГДЕ ИЩЕТ BUILDOZER (tools/bin)
-    cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
-    cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
+    - name: Install Python Dependencies
+      run: |
+        pip3 install --user buildozer cython==0.29.36 virtualenv
 
-    # 5. Прописываем CLASSPATH, чтобы Java не упала
-    export CLASSPATH=$CACHE_SDK/tools/lib/*
-    echo "CLASSPATH=$CACHE_SDK/tools/lib/*" >> $GITHUB_ENV
+    - name: Pre-Install Android SDK Components (Bypass Bug)
+      run: |
+        # Используем системный sdkmanager от GitHub Runner (он работает идеально)
+        yes | sdkmanager --licenses || true
+        sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
 
-    # 6. Принимаем лицензии и ставим платформу с ЯВНЫМ УКАЗАНИЕМ SDK_ROOT
-    export PATH=$PATH:$CACHE_SDK/tools/bin
-    yes | $CACHE_SDK/tools/bin/sdkmanager --sdk_root=$CACHE_SDK --licenses || true
-    $CACHE_SDK/tools/bin/sdkmanager --sdk_root=$CACHE_SDK "platform-tools" "platforms;android-30" "build-tools;30.0.3"
+    - name: Setup NDK and Fix AIDL (Single Fix)
+      run: |
+        # 1. Скачиваем NDK r25b в кэш Buildozer
+        wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
+        mkdir -p $HOME/.buildozer/android/platform
+        unzip -q ndk.zip -d $HOME/.buildozer/android/platform
+
+        # 2. Копируем системный aidl в ту папку системного SDK, где Buildozer его ищет
+        sudo mkdir -p $ANDROID_HOME/build-tools/37.0.0
+        sudo cp $(which aidl) $ANDROID_HOME/build-tools/37.0.0/aidl
+        sudo chmod +x $ANDROID_HOME/build-tools/37.0.0/aidl
+
+    - name: Force Create buildozer.spec (Perfect Config)
+      run: |
+        cat > buildozer.spec << 'EOF'
+        [app]
+        title = FPE Companion
+        package.name = fpecompanion
+        package.domain = org.dj
+        source.dir = .
+        source.include_exts = py,png,jpg,kv,atlas
+        version = 1.0.0
+        requirements = python3,kivy
+        orientation = portrait
+        fullscreen = 0
+        android.permissions = RECORD_AUDIO
+        android.api = 30
+        android.minapi = 30
+        android.ndk = 25b
+        android.archs = arm64-v8a
+        android.accept_sdk_license = True
+        android.sdk_path = /usr/local/lib/android/sdk
+
+        [buildozer]
+        log_level = 2
+        warn_on_root = 0
+        EOF
+
+    - name: Build with Buildozer
+      run: |
+        export PATH=$PATH:~/.local/bin
+        # Максимальная память для Gradle, чтобы он не упал в конце
+        export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
+        buildozer -v android debug
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: FPE-APK-FINAL
+        path: bin/*.apk
