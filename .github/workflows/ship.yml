@@ -8,6 +8,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -16,26 +18,15 @@ jobs:
 
     - name: Install System Dependencies
       run: |
-        sudo apt-get update
-        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
     - name: Install Python Dependencies
       run: |
-        pip3 install --user buildozer cython==0.29.36 virtualenv
+        pip3 install --user -q buildozer cython==0.29.36 virtualenv
 
     - name: Create sdkmanager wrapper at Buildozer expected path
       run: |
-        # Находим настоящий sdkmanager
-        REAL_SDKMANAGER=$(find /usr/local/lib/android/sdk -name sdkmanager -type f | head -n 1)
-        echo "Real sdkmanager: $REAL_SDKMANAGER"
-        
-        # Копируем всю папку cmdline-tools в ожидаемое место <sdk>/cmdline-tools/latest/
-        CMDLINE_ROOT=$(dirname $(dirname $REAL_SDKMANAGER))
-        sudo mkdir -p $ANDROID_HOME/cmdline-tools
-        sudo rm -rf $ANDROID_HOME/cmdline-tools/latest
-        sudo cp -r $CMDLINE_ROOT $ANDROID_HOME/cmdline-tools/latest
-        
-        # Создаем обертку в tools/bin/sdkmanager (где Buildozer её ищет)
         sudo mkdir -p $ANDROID_HOME/tools/bin
         sudo tee $ANDROID_HOME/tools/bin/sdkmanager > /dev/null << 'WRAPPER'
         #!/bin/bash
@@ -43,13 +34,11 @@ jobs:
         WRAPPER
         sudo chmod +x $ANDROID_HOME/tools/bin/sdkmanager
         
-        # Проверяем
         echo "=== Test sdkmanager wrapper ==="
         $ANDROID_HOME/tools/bin/sdkmanager --version || true
         
-        # Ставим нужные пакеты
-        yes | $ANDROID_HOME/tools/bin/sdkmanager --licenses || true
-        $ANDROID_HOME/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
+        yes | $ANDROID_HOME/tools/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+        $ANDROID_HOME/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3" > /dev/null 2>&1
 
     - name: Setup NDK and Fix AIDL
       run: |
@@ -83,15 +72,16 @@ jobs:
         android.sdk_path = /usr/local/lib/android/sdk
 
         [buildozer]
-        log_level = 2
+        log_level = 1
         warn_on_root = 0
         EOF
 
-    - name: Build with Buildozer
+    - name: Build with Buildozer (No verbose, clean output)
       run: |
         export PATH=$PATH:~/.local/bin
         export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
-        buildozer -v android debug
+        # Убрали флаг -v, чтобы не было 14000 строк мусора
+        buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
