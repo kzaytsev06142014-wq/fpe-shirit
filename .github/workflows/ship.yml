@@ -1,4 +1,4 @@
-name: Ultimate Build
+name: Ultimate Fix Build
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -23,7 +23,7 @@ jobs:
       run: |
         pip3 install --user buildozer cython==0.29.36 virtualenv
 
-    - name: Force create buildozer.spec (Single-File Trick)
+    - name: Force create buildozer.spec
       run: |
         cat > buildozer.spec << 'EOF'
         [app]
@@ -49,20 +49,34 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Setup Android SDK and NDK
+    - name: Setup Android SDK and NDK (Fixing sdkmanager path)
       run: |
+        # 1. Скачиваем NDK
         wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
         mkdir -p $HOME/.buildozer/android/platform
         unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
-        mkdir -p $HOME/.buildozer/android/platform/android-sdk/cmdline-tools
-        wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
-        unzip -q cmdline-tools.zip -d $HOME/.buildozer/android/platform/android-sdk/cmdline-tools
-        mv $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools $HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest
+        # 2. Создаем папку tools, которую так ждет Buildozer
+        CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
+        mkdir -p $CACHE_SDK/tools/bin
+        mkdir -p $CACHE_SDK/tools/lib
 
-        export PATH=$PATH:$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin
-        yes | sdkmanager --licenses || true
-        sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
+        # 3. Скачиваем command-line tools
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
+        unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
+
+        # 4. Копируем файлы ТУДА, ГДЕ ИЩЕТ BUILDOZER (tools/bin)
+        cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
+        cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
+
+        # 5. Прописываем CLASSPATH, чтобы Java не упала
+        export CLASSPATH=$CACHE_SDK/tools/lib/*
+        echo "CLASSPATH=$CACHE_SDK/tools/lib/*" >> $GITHUB_ENV
+
+        # 6. Принимаем лицензии и ставим платформу через этот же sdkmanager
+        export PATH=$PATH:$CACHE_SDK/tools/bin
+        yes | $CACHE_SDK/tools/bin/sdkmanager --licenses || true
+        $CACHE_SDK/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
 
     - name: Build with Buildozer
       run: |
