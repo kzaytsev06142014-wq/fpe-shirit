@@ -14,7 +14,7 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install System Dependencies (libtool, zlib, aidl)
+    - name: Install System Dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
@@ -25,11 +25,15 @@ jobs:
 
     - name: Pre-Install Android SDK Components (Bypass Bug)
       run: |
-        # Используем системный sdkmanager от GitHub Runner (он работает идеально)
-        yes | sdkmanager --licenses || true
-        sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
+        # Автоматически находим sdkmanager на сервере GitHub
+        export SDKMANAGER=$(find /usr/local/lib/android/sdk -name sdkmanager | head -n 1)
+        echo "Found sdkmanager at: $SDKMANAGER"
+        
+        # Принимаем лицензии и ставим нужные пакеты
+        yes | $SDKMANAGER --licenses || true
+        $SDKMANAGER "platform-tools" "platforms;android-30" "build-tools;30.0.3"
 
-    - name: Setup NDK and Fix AIDL (Single Fix)
+    - name: Setup NDK and Fix AIDL
       run: |
         # 1. Скачиваем NDK r25b в кэш Buildozer
         wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
@@ -41,7 +45,7 @@ jobs:
         sudo cp $(which aidl) $ANDROID_HOME/build-tools/37.0.0/aidl
         sudo chmod +x $ANDROID_HOME/build-tools/37.0.0/aidl
 
-    - name: Force Create buildozer.spec (Perfect Config)
+    - name: Force Create buildozer.spec
       run: |
         cat > buildozer.spec << 'EOF'
         [app]
@@ -70,7 +74,6 @@ jobs:
     - name: Build with Buildozer
       run: |
         export PATH=$PATH:~/.local/bin
-        # Максимальная память для Gradle, чтобы он не упал в конце
         export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
         buildozer -v android debug
 
