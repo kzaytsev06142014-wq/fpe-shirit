@@ -1,72 +1,28 @@
-name: Android KitKat 4.4.4 Linux Nougat ICS
+name: Kivy Docker Absolute Fallback
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    container:
+      image: kivy/buildozer:latest
+      options: --user root
     steps:
-    - name: Silent Checkout
+    - uses: actions/checkout@v4
+
+    - name: Force Create Test App and Spec
       run: |
-        git clone -q https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git .
+        # Создаем простейший тестовый main.py
+        cat > main.py << 'EOF'
+        from kivy.app import App
+        from kivy.uix.label import Label
+        class TestApp(App):
+            def build(self):
+                return Label(text="FPE Companion\nРаботает!")
+        if __name__ == '__main__':
+            TestApp().run()
+        EOF
 
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.10'
-
-    - name: Install System Dependencies (Fast & Non-interactive)
-      timeout-minutes: 10
-      run: |
-        sudo apt-get update -qq
-        # Убрали gstreamer, добавили -o Dpkg::Options::="--force-confdef" и --force-confold
-        sudo apt-get install -y -qq -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
-          git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool libtool-bin libltdl-dev \
-          pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev \
-          aidl libncurses6 gettext libsqlite3-dev
-        
-        # Фикс для libncurses5
-        sudo ln -sf /lib/x86_64-linux-gnu/libncurses.so.6 /lib/x86_64-linux-gnu/libncurses.so.5
-        sudo ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /lib/x86_64-linux-gnu/libtinfo.so.5
-
-    - name: Install Python Dependencies
-      run: |
-        python3.10 -m pip install --user -q buildozer cython==0.29.36 virtualenv
-
-    - name: Create sdkmanager wrapper and Accept Licenses
-      run: |
-        sudo mkdir -p $ANDROID_HOME/tools/bin
-        sudo tee $ANDROID_HOME/tools/bin/sdkmanager > /dev/null << 'WRAPPER'
-        #!/bin/bash
-        exec /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk "$@"
-        WRAPPER
-        sudo chmod +x $ANDROID_HOME/tools/bin/sdkmanager
-        
-        yes | $ANDROID_HOME/tools/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-        $ANDROID_HOME/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3" > /dev/null 2>&1
-
-    - name: ULTIMATE AIDL & ZIPALIGN FIX
-      run: |
-        AIDL_PATH=$(which aidl)
-        for dir in $ANDROID_HOME/build-tools/*/; do
-            sudo cp "$AIDL_PATH" "${dir}aidl" 2>/dev/null || true
-            sudo chmod +x "${dir}aidl" 2>/dev/null || true
-            
-            if [ -f "$ANDROID_HOME/build-tools/30.0.3/zipalign" ]; then
-                sudo cp $ANDROID_HOME/build-tools/30.0.3/zipalign "${dir}zipalign" 2>/dev/null || true
-                sudo cp $ANDROID_HOME/build-tools/30.0.3/aapt "${dir}aapt" 2>/dev/null || true
-                sudo cp $ANDROID_HOME/build-tools/30.0.3/aapt2 "${dir}aapt2" 2>/dev/null || true
-            fi
-
-            if [ -f "/usr/lib/x86_64-linux-gnu/libc++.so.1" ]; then
-                sudo cp /usr/lib/x86_64-linux-gnu/libc++.so.1 "${dir}lib64/libc++.so" 2>/dev/null || true
-            fi
-        done
-
-    - name: Force Create buildozer.spec
-      run: |
+        # Создаем идеальный buildozer.spec
         cat > buildozer.spec << 'EOF'
         [app]
         title = FPE Companion
@@ -84,30 +40,19 @@ jobs:
         android.ndk = 25b
         android.archs = arm64-v8a
         android.accept_sdk_license = True
-        android.sdk_path = /usr/local/lib/android/sdk
 
         [buildozer]
-        log_level = 2
-        warn_on_root = 0
+        log_level = 1
+        warn_on_root = 1
         EOF
 
-    - name: Inject Gradle Memory Settings
+    - name: Build APK
       run: |
-        mkdir -p ~/.gradle
-        echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" > ~/.gradle/gradle.properties
-
-    - name: Build with Buildozer
-      timeout-minutes: 60
-      run: |
-        export PATH=$PATH:~/.local/bin
-        export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
-        export AIDL=$ANDROID_HOME/build-tools/30.0.3/aidl
-        export LD_LIBRARY_PATH=$ANDROID_HOME/build-tools/30.0.3/lib64:$ANDROID_HOME/build-tools/30.0.3:$LD_LIBRARY_PATH
-        export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
-        python3.10 -m buildozer android debug
+        export BUILDOZER_ALLOW_ROOT=1
+        buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: FPE-APK-FINAL
+        name: FPE-APK-TEST
         path: bin/*.apk
