@@ -11,10 +11,10 @@ jobs:
       run: |
         git clone -q https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git .
 
-    - name: Install System Dependencies (Fix libncurses)
+    - name: Install System Dependencies (Clean, no i386)
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6 libc6:i386 libstdc++6:i386
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6
         
         # Костыль для libncurses5 (его нет в Ubuntu 24.04, делаем симлинк)
         sudo ln -sf /lib/x86_64-linux-gnu/libncurses.so.6 /lib/x86_64-linux-gnu/libncurses.so.5
@@ -42,7 +42,7 @@ jobs:
         mkdir -p $HOME/.buildozer/android/platform
         unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
-        # Копируем aidl и libc++.so ВО ВСЕ ПАПКИ BUILD-TOOLS
+        # Копируем aidl ВО ВСЕ ПАПКИ BUILD-TOOLS
         AIDL_PATH=$(which aidl)
         for dir in $ANDROID_HOME/build-tools/*/; do
             sudo cp "$AIDL_PATH" "${dir}aidl" 2>/dev/null || true
