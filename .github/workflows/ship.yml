@@ -21,13 +21,13 @@ jobs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6
         
-        # Костыль для libncurses5
         sudo ln -sf /lib/x86_64-linux-gnu/libncurses.so.6 /lib/x86_64-linux-gnu/libncurses.so.5
         sudo ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /lib/x86_64-linux-gnu/libtinfo.so.5
 
-    - name: Install Python Dependencies
+    - name: Install Python Dependencies (USE correct python)
       run: |
-        python3 -m pip install --user -q buildozer cython==0.29.36 virtualenv
+        # ВАЖНО: используем python (3.10), а не python3 (3.12)
+        python -m pip install --user -q buildozer cython==0.29.36 virtualenv
 
     - name: Create sdkmanager wrapper and Accept Licenses
       run: |
@@ -41,25 +41,19 @@ jobs:
         yes | $ANDROID_HOME/tools/bin/sdkmanager --licenses > /dev/null 2>&1 || true
         $ANDROID_HOME/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3" > /dev/null 2>&1
 
-    - name: Setup NDK and ULTIMATE GRADLE FIX
+    - name: ULTIMATE AIDL FIX (No NDK download, let Buildozer do it)
       run: |
-        wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
-        mkdir -p $HOME/.buildozer/android/platform
-        unzip -q ndk.zip -d $HOME/.buildozer/android/platform
-
-        # Копируем ВСЕ утилиты Gradle во все возможные папки
+        AIDL_PATH=$(which aidl)
         for dir in $ANDROID_HOME/build-tools/*/; do
-            sudo cp $(which aidl) "${dir}aidl" 2>/dev/null || true
+            sudo cp "$AIDL_PATH" "${dir}aidl" 2>/dev/null || true
             sudo chmod +x "${dir}aidl" 2>/dev/null || true
             
-            # Ищем zipalign, aapt, aapt2 и копируем их
             if [ -f "$ANDROID_HOME/build-tools/30.0.3/zipalign" ]; then
                 sudo cp $ANDROID_HOME/build-tools/30.0.3/zipalign "${dir}zipalign" 2>/dev/null || true
                 sudo cp $ANDROID_HOME/build-tools/30.0.3/aapt "${dir}aapt" 2>/dev/null || true
                 sudo cp $ANDROID_HOME/build-tools/30.0.3/aapt2 "${dir}aapt2" 2>/dev/null || true
             fi
 
-            # Копируем libc++.so
             if [ -f "/usr/lib/x86_64-linux-gnu/libc++.so.1" ]; then
                 sudo cp /usr/lib/x86_64-linux-gnu/libc++.so.1 "${dir}lib64/libc++.so" 2>/dev/null || true
             fi
@@ -80,8 +74,8 @@ jobs:
         fullscreen = 0
         android.permissions = RECORD_AUDIO
         android.api = 30
-        android.minapi = 30
-        android.ndk = 25b
+        android.minapi = 24
+        android.ndk = 28c
         android.archs = arm64-v8a
         android.accept_sdk_license = True
         android.sdk_path = /usr/local/lib/android/sdk
