@@ -4,6 +4,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
+      DEBIAN_FRONTEND: noninteractive
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
@@ -16,16 +17,21 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install EVERY System Dependency Needed for C Compilation
+    - name: Install System Dependencies (Fast & Non-interactive)
+      timeout-minutes: 10
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6 gettext libsqlite3-dev libgstreamer1.0-dev gstreamer1.0-plugins-base
+        # Убрали gstreamer, добавили -o Dpkg::Options::="--force-confdef" и --force-confold
+        sudo apt-get install -y -qq -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
+          git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool libtool-bin libltdl-dev \
+          pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev \
+          aidl libncurses6 gettext libsqlite3-dev
         
-        # Фикс для libncurses5 (Ubuntu 24.04)
+        # Фикс для libncurses5
         sudo ln -sf /lib/x86_64-linux-gnu/libncurses.so.6 /lib/x86_64-linux-gnu/libncurses.so.5
         sudo ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /lib/x86_64-linux-gnu/libtinfo.so.5
 
-    - name: Install Python Dependencies (Strictly Python 3.10)
+    - name: Install Python Dependencies
       run: |
         python3.10 -m pip install --user -q buildozer cython==0.29.36 virtualenv
 
@@ -90,7 +96,8 @@ jobs:
         mkdir -p ~/.gradle
         echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" > ~/.gradle/gradle.properties
 
-    - name: Build with Buildozer (Using Python 3.10)
+    - name: Build with Buildozer
+      timeout-minutes: 60
       run: |
         export PATH=$PATH:~/.local/bin
         export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
