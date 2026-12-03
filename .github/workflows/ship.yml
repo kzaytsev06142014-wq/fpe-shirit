@@ -1,28 +1,27 @@
-name: Kivy Docker Absolute Fallback
+name: Last Try
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: kivy/buildozer:latest
-      options: --user root
     steps:
     - uses: actions/checkout@v4
 
-    - name: Force Create Test App and Spec
-      run: |
-        # Создаем простейший тестовый main.py
-        cat > main.py << 'EOF'
-        from kivy.app import App
-        from kivy.uix.label import Label
-        class TestApp(App):
-            def build(self):
-                return Label(text="FPE Companion\nРаботает!")
-        if __name__ == '__main__':
-            TestApp().run()
-        EOF
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
 
-        # Создаем идеальный buildozer.spec
+    - name: Install deps
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+
+    - name: Install Buildozer
+      run: |
+        python3.10 -m pip install --user -q buildozer cython==0.29.36
+
+    - name: Create spec
+      run: |
         cat > buildozer.spec << 'EOF'
         [app]
         title = FPE Companion
@@ -43,16 +42,17 @@ jobs:
 
         [buildozer]
         log_level = 1
-        warn_on_root = 1
+        warn_on_root = 0
         EOF
 
-    - name: Build APK
+    - name: Build
       run: |
+        export PATH=$PATH:~/.local/bin
         export BUILDOZER_ALLOW_ROOT=1
         buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: FPE-APK-TEST
+        name: FPE-APK
         path: bin/*.apk
