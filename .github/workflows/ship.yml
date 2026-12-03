@@ -16,18 +16,18 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install System Dependencies
+    - name: Install EVERY System Dependency Needed for C Compilation
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libncurses6 gettext libsqlite3-dev libgstreamer1.0-dev gstreamer1.0-plugins-base
         
+        # Фикс для libncurses5 (Ubuntu 24.04)
         sudo ln -sf /lib/x86_64-linux-gnu/libncurses.so.6 /lib/x86_64-linux-gnu/libncurses.so.5
         sudo ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /lib/x86_64-linux-gnu/libtinfo.so.5
 
-    - name: Install Python Dependencies (USE correct python)
+    - name: Install Python Dependencies (Strictly Python 3.10)
       run: |
-        # ВАЖНО: используем python (3.10), а не python3 (3.12)
-        python -m pip install --user -q buildozer cython==0.29.36 virtualenv
+        python3.10 -m pip install --user -q buildozer cython==0.29.36 virtualenv
 
     - name: Create sdkmanager wrapper and Accept Licenses
       run: |
@@ -41,7 +41,7 @@ jobs:
         yes | $ANDROID_HOME/tools/bin/sdkmanager --licenses > /dev/null 2>&1 || true
         $ANDROID_HOME/tools/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3" > /dev/null 2>&1
 
-    - name: ULTIMATE AIDL FIX (No NDK download, let Buildozer do it)
+    - name: ULTIMATE AIDL & ZIPALIGN FIX
       run: |
         AIDL_PATH=$(which aidl)
         for dir in $ANDROID_HOME/build-tools/*/; do
@@ -75,13 +75,13 @@ jobs:
         android.permissions = RECORD_AUDIO
         android.api = 30
         android.minapi = 24
-        android.ndk = 28c
+        android.ndk = 25b
         android.archs = arm64-v8a
         android.accept_sdk_license = True
         android.sdk_path = /usr/local/lib/android/sdk
 
         [buildozer]
-        log_level = 1
+        log_level = 2
         warn_on_root = 0
         EOF
 
@@ -90,14 +90,14 @@ jobs:
         mkdir -p ~/.gradle
         echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" > ~/.gradle/gradle.properties
 
-    - name: Build with Buildozer (Clean Log)
+    - name: Build with Buildozer (Using Python 3.10)
       run: |
         export PATH=$PATH:~/.local/bin
         export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
         export AIDL=$ANDROID_HOME/build-tools/30.0.3/aidl
         export LD_LIBRARY_PATH=$ANDROID_HOME/build-tools/30.0.3/lib64:$ANDROID_HOME/build-tools/30.0.3:$LD_LIBRARY_PATH
         export GRADLE_OPTS="-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.jvmargs=-Xmx4g"
-        buildozer android debug
+        python3.10 -m buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
