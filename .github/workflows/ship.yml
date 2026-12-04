@@ -1,38 +1,60 @@
-
-name: Official Build
-
+name: Official Kivy Build
 on: [push, workflow_dispatch]
-
 jobs:
   build:
-    runs-on: ubuntu-22.04
-
+    runs-on: ubuntu-latest
+    container:
+      image: kivy/buildozer:latest
+      options: --user root
     steps:
-      - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
+    - name: Fix Python version inside container
+      run: |
+        # В контейнере Kivy стоит Python 3.14, который ломает сборку.
+        # Устанавливаем 3.10 и делаем его главным.
+        apt-get update -qq
+        apt-get install -y -qq python3.10 python3.10-venv python3.10-dev
+        ln -sf /usr/bin/python3.10 /usr/bin/python3
+        ln -sf /usr/bin/python3.10 /usr/bin/python
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+    - name: Install Buildozer for Python 3.10
+      run: |
+        python3.10 -m pip install --upgrade pip
+        python3.10 -m pip install buildozer cython==0.29.36
 
-      - name: Install Dependencies
-        run: sudo apt-get update && sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake m4 libtool libtool-bin pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev gettext build-essential
+    - name: Create buildozer.spec
+      run: |
+        cat > buildozer.spec << 'EOF'
+        [app]
+        title = FPE Companion
+        package.name = fpecompanion
+        package.domain = org.dj
+        source.dir = .
+        source.include_exts = py,png,jpg,kv,atlas
+        version = 1.0.0
+        requirements = python3,kivy
+        orientation = portrait
+        fullscreen = 0
+        android.permissions = RECORD_AUDIO
+        android.api = 30
+        android.minapi = 24
+        android.ndk = 25b
+        android.archs = arm64-v8a
+        android.accept_sdk_license = True
 
-      - name: Install Buildozer
-        run: python -m pip install --upgrade pip setuptools wheel && python -m pip install buildozer cython==0.29.36
+        [buildozer]
+        log_level = 1
+        warn_on_root = 0
+        EOF
 
-      - name: Build APK
-        run: buildozer -v android debug
+    - name: Build APK
+      run: |
+        export BUILDOZER_ALLOW_ROOT=1
+        buildozer android debug
 
-      - name: Upload APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FPE-Companion-APK
-          path: bin/*.apk
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: FPE-APK
+        path: bin/*.apk
