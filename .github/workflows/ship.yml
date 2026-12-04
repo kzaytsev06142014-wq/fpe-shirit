@@ -1,29 +1,26 @@
-name: Official Kivy Build
+name: Official Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: kivy/buildozer:latest
-      options: --user root
     steps:
     - uses: actions/checkout@v4
 
-    - name: Fix Python version inside container
-      run: |
-        # В контейнере Kivy стоит Python 3.14, который ломает сборку.
-        # Устанавливаем 3.10 и делаем его главным.
-        apt-get update -qq
-        apt-get install -y -qq python3.10 python3.10-venv python3.10-dev
-        ln -sf /usr/bin/python3.10 /usr/bin/python3
-        ln -sf /usr/bin/python3.10 /usr/bin/python
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
 
-    - name: Install Buildozer for Python 3.10
+    - name: Install System Dependencies
       run: |
-        python3.10 -m pip install --upgrade pip
-        python3.10 -m pip install buildozer cython==0.29.36
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
 
-    - name: Create buildozer.spec
+    - name: Install Buildozer
+      run: |
+        python3.10 -m pip install --user -q buildozer cython==0.29.36
+
+    - name: Force Create buildozer.spec
       run: |
         cat > buildozer.spec << 'EOF'
         [app]
@@ -39,7 +36,7 @@ jobs:
         android.permissions = RECORD_AUDIO
         android.api = 30
         android.minapi = 24
-        android.ndk = 25b
+        android.ndk = 28c
         android.archs = arm64-v8a
         android.accept_sdk_license = True
 
@@ -48,9 +45,20 @@ jobs:
         warn_on_root = 0
         EOF
 
+    - name: Copy AIDL (Only Fix)
+      run: |
+        # Создаем папку build-tools в SDK, чтобы Buildozer не искал aidl в системе
+        mkdir -p $HOME/.buildozer/android/platform/android-sdk/build-tools
+        # Копируем системный aidl во все папки build-tools, которые создаст Buildozer
+        sudo mkdir -p /usr/local/lib/android/sdk/build-tools/30.0.3
+        sudo cp $(which aidl) /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
+        sudo chmod +x /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
+
     - name: Build APK
       run: |
-        export BUILDOZER_ALLOW_ROOT=1
+        export PATH=$PATH:~/.local/bin
+        export ANDROID_HOME=/usr/local/lib/android/sdk
+        export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
         buildozer android debug
 
     - name: Upload APK
