@@ -1,4 +1,4 @@
-name: Ultimate SDK Pre-Install
+name: Ultimate API 24 Build
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -34,9 +34,9 @@ jobs:
         orientation = portrait
         fullscreen = 0
         android.permissions = RECORD_AUDIO
-        android.api = 30
+        android.api = 24
         android.minapi = 24
-        android.ndk = 28c
+        android.ndk = 25b
         android.archs = arm64-v8a
         android.accept_sdk_license = True
 
@@ -45,23 +45,25 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Pre-Install Full SDK into Buildozer Cache
+    - name: Pre-Install SDK, NDK 25b and AIDL
       run: |
         CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
+        
+        # 1. Структура SDK
         mkdir -p $CACHE_SDK/tools/bin
         mkdir -p $CACHE_SDK/tools/lib
         mkdir -p $CACHE_SDK/build-tools/30.0.3
-        mkdir -p $CACHE_SDK/platforms/android-30
+        mkdir -p $CACHE_SDK/platforms/android-24
         mkdir -p $CACHE_SDK/platform-tools
         mkdir -p $CACHE_SDK/licenses
 
-        # 1. Скачиваем command-line tools
+        # 2. Command-line tools
         wget -q https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip -O cmdline-tools.zip
         unzip -q cmdline-tools.zip -d /tmp/cmdline-tools
         cp -r /tmp/cmdline-tools/cmdline-tools/bin/* $CACHE_SDK/tools/bin/
         cp -r /tmp/cmdline-tools/cmdline-tools/lib $CACHE_SDK/tools/
 
-        # 2. Скачиваем build-tools и достаем aidl + zipalign
+        # 3. Build-tools (aidl + zipalign)
         wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
         unzip -q bt.zip -d /tmp/bt
         cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/30.0.3/aidl
@@ -70,13 +72,14 @@ jobs:
         chmod +x $CACHE_SDK/build-tools/30.0.3/zipalign
         cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/30.0.3/
 
-        # 3. Создаем лицензии
+        # 4. Лицензии
         echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > $CACHE_SDK/licenses/android-sdk-license
         echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > $CACHE_SDK/licenses/android-sdk-preview-license
 
-        # 4. Проверяем sdkmanager
-        export CLASSPATH=$CACHE_SDK/tools/lib/*
-        $CACHE_SDK/tools/bin/sdkmanager --version || true
+        # 5. NDK 25b
+        wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip -O ndk.zip
+        mkdir -p $HOME/.buildozer/android/platform
+        unzip -q ndk.zip -d $HOME/.buildozer/android/platform
 
     - name: Build APK
       run: |
@@ -84,6 +87,8 @@ jobs:
         export ANDROID_HOME=$HOME/.buildozer/android/platform/android-sdk
         export ANDROID_SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
         export CLASSPATH=$HOME/.buildozer/android/platform/android-sdk/tools/lib/*
+        export NDK_HOME=$HOME/.buildozer/android/platform/android-ndk-r25b
+        export ANDROID_NDK_HOME=$HOME/.buildozer/android/platform/android-ndk-r25b
         buildozer android debug
 
     - name: Upload APK
