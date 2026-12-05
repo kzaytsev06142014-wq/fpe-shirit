@@ -45,16 +45,39 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Download and Install AIDL & ZIPALIGN
+    - name: Download and Install AIDL & ZIPALIGN (Everywhere)
       run: |
         wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
         unzip -q bt.zip -d /tmp/bt
-        sudo mkdir -p /usr/local/lib/android/sdk/build-tools/30.0.3
-        sudo cp /tmp/bt/android-14/aidl /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
-        sudo chmod +x /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
-        sudo cp /tmp/bt/android-14/zipalign /usr/local/lib/android/sdk/build-tools/30.0.3/zipalign
-        sudo chmod +x /usr/local/lib/android/sdk/build-tools/30.0.3/zipalign
-        sudo cp /tmp/bt/android-14/lib64/libc++.so /usr/local/lib/android/sdk/build-tools/30.0.3/ 2>/dev/null || true
+        
+        # Копируем во ВСЕ возможные папки build-tools
+        for ver in 30.0.3 34.0.0 35.0.0 37.0.0; do
+          sudo mkdir -p /usr/local/lib/android/sdk/build-tools/$ver
+          sudo cp /tmp/bt/android-14/aidl /usr/local/lib/android/sdk/build-tools/$ver/aidl 2>/dev/null || true
+          sudo chmod +x /usr/local/lib/android/sdk/build-tools/$ver/aidl 2>/dev/null || true
+          sudo cp /tmp/bt/android-14/zipalign /usr/local/lib/android/sdk/build-tools/$ver/zipalign 2>/dev/null || true
+          sudo chmod +x /usr/local/lib/android/sdk/build-tools/$ver/zipalign 2>/dev/null || true
+          sudo cp /tmp/bt/android-14/lib64/libc++.so /usr/local/lib/android/sdk/build-tools/$ver/ 2>/dev/null || true
+        done
+        
+        # Копируем в кэш Buildozer (туда, куда он качает SDK)
+        CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
+        for ver in 30.0.3 34.0.0 35.0.0 37.0.0; do
+          mkdir -p $CACHE_SDK/build-tools/$ver
+          cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/$ver/aidl 2>/dev/null || true
+          chmod +x $CACHE_SDK/build-tools/$ver/aidl 2>/dev/null || true
+          cp /tmp/bt/android-14/zipalign $CACHE_SDK/build-tools/$ver/zipalign 2>/dev/null || true
+          chmod +x $CACHE_SDK/build-tools/$ver/zipalign 2>/dev/null || true
+          cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/$ver/ 2>/dev/null || true
+        done
+        
+        # Добавляем все папки в PATH
+        echo "/usr/local/lib/android/sdk/build-tools/30.0.3" >> $GITHUB_PATH
+        echo "/usr/local/lib/android/sdk/build-tools/34.0.0" >> $GITHUB_PATH
+        echo "/usr/local/lib/android/sdk/build-tools/35.0.0" >> $GITHUB_PATH
+        echo "/usr/local/lib/android/sdk/build-tools/37.0.0" >> $GITHUB_PATH
+        
+        # Проверяем
         /usr/local/lib/android/sdk/build-tools/30.0.3/aidl --help || true
 
     - name: Build APK
