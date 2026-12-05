@@ -1,24 +1,13 @@
-name: Ultimate Final Build
+name: Ultimate Docker Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: kivy/buildozer:latest
+      options: --user root
     steps:
     - uses: actions/checkout@v5
-
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v6
-      with:
-        python-version: '3.10'
-
-    - name: Install System Dependencies
-      run: |
-        sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
-
-    - name: Install Buildozer
-      run: |
-        python3.10 -m pip install --user -q buildozer cython==0.29.36
 
     - name: Create buildozer.spec
       run: |
@@ -45,46 +34,9 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Download and Install AIDL & ZIPALIGN (Everywhere)
-      run: |
-        wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
-        unzip -q bt.zip -d /tmp/bt
-        
-        # Копируем во ВСЕ возможные папки build-tools
-        for ver in 30.0.3 34.0.0 35.0.0 37.0.0; do
-          sudo mkdir -p /usr/local/lib/android/sdk/build-tools/$ver
-          sudo cp /tmp/bt/android-14/aidl /usr/local/lib/android/sdk/build-tools/$ver/aidl 2>/dev/null || true
-          sudo chmod +x /usr/local/lib/android/sdk/build-tools/$ver/aidl 2>/dev/null || true
-          sudo cp /tmp/bt/android-14/zipalign /usr/local/lib/android/sdk/build-tools/$ver/zipalign 2>/dev/null || true
-          sudo chmod +x /usr/local/lib/android/sdk/build-tools/$ver/zipalign 2>/dev/null || true
-          sudo cp /tmp/bt/android-14/lib64/libc++.so /usr/local/lib/android/sdk/build-tools/$ver/ 2>/dev/null || true
-        done
-        
-        # Копируем в кэш Buildozer (туда, куда он качает SDK)
-        CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
-        for ver in 30.0.3 34.0.0 35.0.0 37.0.0; do
-          mkdir -p $CACHE_SDK/build-tools/$ver
-          cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/$ver/aidl 2>/dev/null || true
-          chmod +x $CACHE_SDK/build-tools/$ver/aidl 2>/dev/null || true
-          cp /tmp/bt/android-14/zipalign $CACHE_SDK/build-tools/$ver/zipalign 2>/dev/null || true
-          chmod +x $CACHE_SDK/build-tools/$ver/zipalign 2>/dev/null || true
-          cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/$ver/ 2>/dev/null || true
-        done
-        
-        # Добавляем все папки в PATH
-        echo "/usr/local/lib/android/sdk/build-tools/30.0.3" >> $GITHUB_PATH
-        echo "/usr/local/lib/android/sdk/build-tools/34.0.0" >> $GITHUB_PATH
-        echo "/usr/local/lib/android/sdk/build-tools/35.0.0" >> $GITHUB_PATH
-        echo "/usr/local/lib/android/sdk/build-tools/37.0.0" >> $GITHUB_PATH
-        
-        # Проверяем
-        /usr/local/lib/android/sdk/build-tools/30.0.3/aidl --help || true
-
     - name: Build APK
       run: |
-        export PATH=$PATH:~/.local/bin
-        export ANDROID_HOME=/usr/local/lib/android/sdk
-        export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+        export BUILDOZER_ALLOW_ROOT=1
         buildozer android debug
 
     - name: Upload APK
