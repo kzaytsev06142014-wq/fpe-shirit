@@ -1,20 +1,20 @@
-name: Build APK
+name: Ultimate Final Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v5
 
     - name: Set up Python 3.10
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v6
       with:
         python-version: '3.10'
 
     - name: Install System Dependencies
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
 
     - name: Install Buildozer
       run: |
@@ -45,13 +45,17 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Copy AIDL
+    - name: Download and Install AIDL & ZIPALIGN
       run: |
-        AIDL_PATH=$(which aidl)
-        echo "Found aidl at: $AIDL_PATH"
+        wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
+        unzip -q bt.zip -d /tmp/bt
         sudo mkdir -p /usr/local/lib/android/sdk/build-tools/30.0.3
-        sudo cp "$AIDL_PATH" /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
+        sudo cp /tmp/bt/android-14/aidl /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
         sudo chmod +x /usr/local/lib/android/sdk/build-tools/30.0.3/aidl
+        sudo cp /tmp/bt/android-14/zipalign /usr/local/lib/android/sdk/build-tools/30.0.3/zipalign
+        sudo chmod +x /usr/local/lib/android/sdk/build-tools/30.0.3/zipalign
+        sudo cp /tmp/bt/android-14/lib64/libc++.so /usr/local/lib/android/sdk/build-tools/30.0.3/ 2>/dev/null || true
+        /usr/local/lib/android/sdk/build-tools/30.0.3/aidl --help || true
 
     - name: Build APK
       run: |
