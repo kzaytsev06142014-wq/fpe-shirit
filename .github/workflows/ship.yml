@@ -1,4 +1,4 @@
-name: Ultimate AIDL Fix Build
+name: Ultimate AIDL Pre-Install
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -45,31 +45,36 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Download AIDL and Put It in Project Root
+    - name: Pre-Install AIDL into Buildozer Cache
       run: |
-        # Скачиваем build-tools
+        # 1. Скачиваем build-tools
         wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
         unzip -q bt.zip -d /tmp/bt
         
-        # Копируем aidl и zipalign прямо в корень проекта
-        cp /tmp/bt/android-14/aidl ./aidl
-        chmod +x ./aidl
-        cp /tmp/bt/android-14/zipalign ./zipalign
-        chmod +x ./zipalign
-        cp /tmp/bt/android-14/lib64/libc++.so ./libc++.so
+        # 2. Создаем папку кэша Buildozer и все возможные версии build-tools
+        CACHE_SDK=$HOME/.buildozer/android/platform/android-sdk
+        mkdir -p $CACHE_SDK/build-tools/30.0.3
+        mkdir -p $CACHE_SDK/build-tools/34.0.0
+        mkdir -p $CACHE_SDK/build-tools/35.0.0
+        mkdir -p $CACHE_SDK/build-tools/37.0.0
         
-        # Проверяем
-        ./aidl --help || true
+        # 3. Копируем aidl, zipalign и libc++.so во все версии
+        for ver in 30.0.3 34.0.0 35.0.0 37.0.0; do
+          cp /tmp/bt/android-14/aidl $CACHE_SDK/build-tools/$ver/aidl
+          chmod +x $CACHE_SDK/build-tools/$ver/aidl
+          cp /tmp/bt/android-14/zipalign $CACHE_SDK/build-tools/$ver/zipalign
+          chmod +x $CACHE_SDK/build-tools/$ver/zipalign
+          cp /tmp/bt/android-14/lib64/libc++.so $CACHE_SDK/build-tools/$ver/
+        done
+        
+        # 4. Проверяем
+        $CACHE_SDK/build-tools/30.0.3/aidl --help || true
 
-    - name: Build APK (Use our AIDL)
+    - name: Build APK
       run: |
         export PATH=$PATH:~/.local/bin
         export ANDROID_HOME=/usr/local/lib/android/sdk
         export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-        # Указываем Buildozer'у использовать наш aidl из корня проекта
-        export AIDL=$PWD/aidl
-        export ZIPALIGN=$PWD/zipalign
-        export LD_LIBRARY_PATH=$PWD:$LD_LIBRARY_PATH
         buildozer android debug
 
     - name: Upload APK
