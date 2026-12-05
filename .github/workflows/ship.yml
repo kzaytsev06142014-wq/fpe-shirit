@@ -1,13 +1,24 @@
-name: Ultimate Docker Build
+name: Ultimate AIDL Fix Build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: kivy/buildozer:latest
-      options: --user root
     steps:
     - uses: actions/checkout@v5
+
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.10'
+
+    - name: Install System Dependencies
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+
+    - name: Install Buildozer
+      run: |
+        python3.10 -m pip install --user -q buildozer cython==0.29.36
 
     - name: Create buildozer.spec
       run: |
@@ -34,9 +45,31 @@ jobs:
         warn_on_root = 0
         EOF
 
-    - name: Build APK
+    - name: Download AIDL and Put It in Project Root
       run: |
-        export BUILDOZER_ALLOW_ROOT=1
+        # Скачиваем build-tools
+        wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
+        unzip -q bt.zip -d /tmp/bt
+        
+        # Копируем aidl и zipalign прямо в корень проекта
+        cp /tmp/bt/android-14/aidl ./aidl
+        chmod +x ./aidl
+        cp /tmp/bt/android-14/zipalign ./zipalign
+        chmod +x ./zipalign
+        cp /tmp/bt/android-14/lib64/libc++.so ./libc++.so
+        
+        # Проверяем
+        ./aidl --help || true
+
+    - name: Build APK (Use our AIDL)
+      run: |
+        export PATH=$PATH:~/.local/bin
+        export ANDROID_HOME=/usr/local/lib/android/sdk
+        export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+        # Указываем Buildozer'у использовать наш aidl из корня проекта
+        export AIDL=$PWD/aidl
+        export ZIPALIGN=$PWD/zipalign
+        export LD_LIBRARY_PATH=$PWD:$LD_LIBRARY_PATH
         buildozer android debug
 
     - name: Upload APK
