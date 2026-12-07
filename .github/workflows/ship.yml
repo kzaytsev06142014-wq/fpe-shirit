@@ -1,46 +1,22 @@
-name: Official Docker Build
+name: Official Kivy Action
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: kivy/buildozer:latest
-      options: --user root
     steps:
     - uses: actions/checkout@v5
 
-    - name: Create buildozer.spec
-      run: |
-        cat > buildozer.spec << 'EOF'
-        [app]
-        title = FPE Companion
-        package.name = fpecompanion
-        package.domain = org.dj
-        source.dir = .
-        source.include_exts = py,png,jpg,kv,atlas
-        version = 1.0.0
-        requirements = python3,kivy
-        orientation = portrait
-        fullscreen = 0
-        android.permissions = RECORD_AUDIO
-        android.api = 24
-        android.minapi = 24
-        android.ndk = 25b
-        android.archs = arm64-v8a
-        android.accept_sdk_license = True
-
-        [buildozer]
-        log_level = 1
-        warn_on_root = 0
-        EOF
-
-    - name: Build APK
-      run: |
-        export BUILDOZER_ALLOW_ROOT=1
-        buildozer android debug
+    - name: Build with Buildozer
+      uses: ArtemSBulgakov/buildozer-action@v1
+      id: buildozer
+      with:
+        command: android debug
+        buildozer_version: master
+        repository_root: .
+        buildozer_spec: buildozer.spec
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
         name: FPE-APK
-        path: bin/*.apk
+        path: ${{ steps.buildozer.outputs.filename }}
