@@ -1,4 +1,4 @@
-name: Official Kivy Action
+name: Final Attempt
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -8,10 +8,9 @@ jobs:
 
     - name: Build with Buildozer
       uses: ArtemSBulgakov/buildozer-action@v1
-      id: buildozer
       with:
         command: android debug
-        buildozer_version: master
+        buildozer_version: stable
         repository_root: .
         buildozer_spec: buildozer.spec
 
