@@ -1,4 +1,4 @@
-name: Ultimate API 24 Build
+name: Final AIDL Pre-Install
 on: [push, workflow_dispatch]
 jobs:
   build:
