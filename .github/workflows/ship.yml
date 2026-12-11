@@ -26,9 +26,14 @@ jobs:
       run: |
         docker pull public.ecr.aws/kivy/buildozer:latest && docker tag public.ecr.aws/kivy/buildozer:latest kivy-local || true
 
-    - name: Build with local image
+    - name: Check image
       run: |
-        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/bash -c "source /home/user/.venv/bin/activate 2>/dev/null || true; buildozer android debug"
+        docker images
+        docker inspect kivy-local | grep -i "Cmd\|Entrypoint" || true
+
+    - name: Build with local image (via sh)
+      run: |
+        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/sh -c "source /home/user/.venv/bin/activate 2>/dev/null || true; buildozer android debug"
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
