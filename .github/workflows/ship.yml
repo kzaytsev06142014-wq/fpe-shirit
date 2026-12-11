@@ -1,25 +1,3 @@
-name: Docker Build GHCR
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v5
-
-    - name: Log in to GitHub Container Registry
-      run: |
-        echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-    - name: Pull Kivy image from GHCR
-      run: |
-        docker pull ghcr.io/kivy/buildozer:latest || echo "GHCR also failed"
-
-    - name: Build inside Kivy Docker container
-      run: |
-        docker run --rm -v $PWD:/home/user/host -w /home/user/host ghcr.io/kivy/buildozer:latest buildozer android debug
-
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: FPE-APK
-        path: bin/*.apk
+- name: Build inside Kivy Docker container
+  run: |
+    docker run --rm -v $PWD:/home/user/host -w /home/user/host ghcr.io/kivy/buildozer:latest /bin/bash -c "source /home/user/.venv/bin/activate 2>/dev/null || true; buildozer android debug"
