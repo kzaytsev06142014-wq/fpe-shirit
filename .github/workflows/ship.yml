@@ -26,14 +26,22 @@ jobs:
       run: |
         docker pull public.ecr.aws/kivy/buildozer:latest && docker tag public.ecr.aws/kivy/buildozer:latest kivy-local || true
 
-    - name: Check image
+    - name: Check image and find buildozer
       run: |
         docker images
         docker inspect kivy-local | grep -i "Cmd\|Entrypoint" || true
+        docker run --rm kivy-local /bin/sh -c "which buildozer || find / -name buildozer -type f 2>/dev/null | head -n 5"
 
-    - name: Build with local image (via sh)
+    - name: Build with local image (Direct path)
       run: |
-        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/sh -c "source /home/user/.venv/bin/activate 2>/dev/null || true; buildozer android debug"
+        # Ищем buildozer и запускаем его с полным путем
+        BUILDozer_PATH=$(docker run --rm kivy-local /bin/sh -c "which buildozer 2>/dev/null || find / -name buildozer -type f 2>/dev/null | head -n 1" | tr -d '\r')
+        echo "Found buildozer at: $BUILDozer_PATH"
+        if [ -z "$BUILDozer_PATH" ]; then
+          echo "Buildozer not found inside container!"
+          exit 1
+        fi
+        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/sh -c "$BUILDozer_PATH android debug"
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
