@@ -1,3 +1,37 @@
-- name: Build inside Kivy Docker container
-  run: |
-    docker run --rm -v $PWD:/home/user/host -w /home/user/host ghcr.io/kivy/buildozer:latest /bin/bash -c "python3 -m buildozer android debug || python3.10 -m buildozer android debug"
+name: Ultimate Global Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Try Docker Hub
+      run: |
+        docker pull kivy/buildozer:latest && docker tag kivy/buildozer:latest kivy-local || true
+
+    - name: Try GHCR
+      if: failure()
+      run: |
+        echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+        docker pull ghcr.io/kivy/buildozer:latest && docker tag ghcr.io/kivy/buildozer:latest kivy-local || true
+
+    - name: Try Quay.io
+      if: failure()
+      run: |
+        docker pull quay.io/kivy/buildozer:latest && docker tag quay.io/kivy/buildozer:latest kivy-local || true
+
+    - name: Try AWS Public ECR
+      if: failure()
+      run: |
+        docker pull public.ecr.aws/kivy/buildozer:latest && docker tag public.ecr.aws/kivy/buildozer:latest kivy-local || true
+
+    - name: Build with local image
+      run: |
+        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/bash -c "source /home/user/.venv/bin/activate 2>/dev/null || true; buildozer android debug"
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: FPE-APK
+        path: bin/*.apk
