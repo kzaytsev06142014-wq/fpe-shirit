@@ -1,4 +1,4 @@
-name: Final Ubuntu 22.04 Build
+name: Final AIDL Fix
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -14,11 +14,20 @@ jobs:
     - name: Install System Dependencies
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
 
     - name: Install Buildozer
       run: |
         python3.10 -m pip install --user -q buildozer cython==0.29.36
+
+    - name: Download AIDL to Project Root
+      run: |
+        wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O bt.zip
+        unzip -q bt.zip -d /tmp/bt
+        cp /tmp/bt/android-14/aidl ./aidl
+        chmod +x ./aidl
+        cp /tmp/bt/android-14/lib64/libc++.so ./libc++.so
+        echo "AIDL ready at: $(pwd)/aidl"
 
     - name: Create buildozer.spec
       run: |
@@ -49,6 +58,8 @@ jobs:
       run: |
         export PATH=$PATH:~/.local/bin
         export BUILDOZER_ALLOW_ROOT=1
+        export AIDL=$PWD/aidl
+        export LD_LIBRARY_PATH=$PWD:$LD_LIBRARY_PATH
         buildozer android debug
 
     - name: Upload APK
