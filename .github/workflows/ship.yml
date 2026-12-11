@@ -1,47 +1,55 @@
-name: Ultimate Global Build
+name: Final Ubuntu 22.04 Build
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v5
 
-    - name: Try Docker Hub
-      run: |
-        docker pull kivy/buildozer:latest && docker tag kivy/buildozer:latest kivy-local || true
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.10'
 
-    - name: Try GHCR
-      if: failure()
+    - name: Install System Dependencies
       run: |
-        echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-        docker pull ghcr.io/kivy/buildozer:latest && docker tag ghcr.io/kivy/buildozer:latest kivy-local || true
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq git zip unzip openjdk-17-jdk autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl
 
-    - name: Try Quay.io
-      if: failure()
+    - name: Install Buildozer
       run: |
-        docker pull quay.io/kivy/buildozer:latest && docker tag quay.io/kivy/buildozer:latest kivy-local || true
+        python3.10 -m pip install --user -q buildozer cython==0.29.36
 
-    - name: Try AWS Public ECR
-      if: failure()
+    - name: Create buildozer.spec
       run: |
-        docker pull public.ecr.aws/kivy/buildozer:latest && docker tag public.ecr.aws/kivy/buildozer:latest kivy-local || true
+        cat > buildozer.spec << 'EOF'
+        [app]
+        title = FPE Companion
+        package.name = fpecompanion
+        package.domain = org.dj
+        source.dir = .
+        source.include_exts = py,png,jpg,kv,atlas
+        version = 1.0.0
+        requirements = python3,kivy
+        orientation = portrait
+        fullscreen = 0
+        android.permissions = RECORD_AUDIO
+        android.api = 24
+        android.minapi = 24
+        android.ndk = 25b
+        android.archs = arm64-v8a
+        android.accept_sdk_license = True
 
-    - name: Check image and find buildozer
-      run: |
-        docker images
-        docker inspect kivy-local | grep -i "Cmd\|Entrypoint" || true
-        docker run --rm kivy-local /bin/sh -c "which buildozer || find / -name buildozer -type f 2>/dev/null | head -n 5"
+        [buildozer]
+        log_level = 1
+        warn_on_root = 0
+        EOF
 
-    - name: Build with local image (Direct path)
+    - name: Build APK
       run: |
-        # Ищем buildozer и запускаем его с полным путем
-        BUILDozer_PATH=$(docker run --rm kivy-local /bin/sh -c "which buildozer 2>/dev/null || find / -name buildozer -type f 2>/dev/null | head -n 1" | tr -d '\r')
-        echo "Found buildozer at: $BUILDozer_PATH"
-        if [ -z "$BUILDozer_PATH" ]; then
-          echo "Buildozer not found inside container!"
-          exit 1
-        fi
-        docker run --rm -v $PWD:/home/user/host -w /home/user/host kivy-local /bin/sh -c "$BUILDozer_PATH android debug"
+        export PATH=$PATH:~/.local/bin
+        export BUILDOZER_ALLOW_ROOT=1
+        buildozer android debug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
